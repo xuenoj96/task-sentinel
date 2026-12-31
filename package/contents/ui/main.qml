@@ -5,7 +5,7 @@ import org.kde.kirigami as Kirigami
 PlasmoidItem {
     id: root
 
-    Plasmoid.icon: "view-grid-symbolic"
+    Plasmoid.icon: "view-visible-symbolic"
     toolTipMainText: "Task Sentinel"
     toolTipSubText: appsSource.count === 1 ? "1 window open" : appsSource.count + " windows open"
 
@@ -28,8 +28,9 @@ PlasmoidItem {
             anchors.centerIn: parent
             width: Math.min(parent.width, parent.height, Kirigami.Units.iconSizes.smallMedium)
             height: width
-            source: Plasmoid.icon
-            active: compact.containsMouse
+            source: Qt.resolvedUrl("../icons/sentinel.svg")
+            isMask: true
+            color: compact.containsMouse ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
         }
     }
 

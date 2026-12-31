@@ -1,4 +1,4 @@
-<p align="center"><img src="icons/icon128.png" alt="Task Sentinel icon: a teal owl keeping watch, with a tiny bar graph on its belly" width="112"></p>
+<p align="center"><img src="icons/icon128.png" alt="Task Sentinel icon: a round-eyed blue owl keeping watch, with a tiny meter on its chest" width="112"></p>
 
 <h1 align="center">Task Sentinel</h1>
 
@@ -104,7 +104,7 @@ kpackagetool6 -t Plasma/Applet -r org.tasksentinel.widget
 
 ## How to use it
 
-1. Click the **grid icon** in your taskbar. Hover over it to see how many windows are open.
+1. Click the **owl icon** in your taskbar. Hover over it to see how many windows are open.
 2. Click an app to switch to it.
 3. Hover over an app to see its buttons.
 
@@ -162,7 +162,8 @@ package/metadata.json                 name, version and widget ID
 package/contents/ui/                  the panel, rows, details page and graphs
 package/contents/ui/AppsSource.qml    windows, samples and history behind the views
 package/contents/code/background.py   finds apps, measures them, opens and quits them
-icons/                                the owl
+package/contents/icons/               the owl on the taskbar
+icons/                                the owl on this page
 tests/                                automated Python tests
 ```
 

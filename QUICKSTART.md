@@ -42,7 +42,7 @@ When it says **Successfully installed**, you can close the terminal. You can del
 
 ## Using Task Sentinel
 
-1. Click the **grid icon** in your taskbar.
+1. Click the **owl icon** in your taskbar.
 2. Click an app to switch to it.
 3. Hover over an app for its buttons: details, minimize, close, or quit.
 

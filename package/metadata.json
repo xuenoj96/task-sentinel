@@ -3,11 +3,11 @@
     "KPlugin": {
         "Category": "Windows and Tasks",
         "Description": "Keeps watch over your open and background apps, with CPU, GPU, RAM and VRAM",
-        "Icon": "view-grid-symbolic",
+        "Icon": "view-visible-symbolic",
         "Id": "org.tasksentinel.widget",
         "License": "GPL-3.0-only",
         "Name": "Task Sentinel",
-        "Version": "1.4.1",
+        "Version": "1.5.0",
         "Website": "https://github.com/xuenoj96/task-sentinel"
     },
     "X-Plasma-API-Minimum-Version": "6.0"
