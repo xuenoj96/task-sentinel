@@ -16,14 +16,15 @@ Rectangle {
     property bool faded: false
     property bool current: false
     property bool holdActions: false
-    property bool reveal: hover.hovered || activeFocus || actionBox.activeFocus || holdActions
+    readonly property bool hovered: hover.hovered
+    readonly property bool reveal: hovered || activeFocus || actionBox.activeFocus || holdActions
     default property alias actions: actionRow.data
     signal clicked()
 
-    implicitHeight: 32
-    radius: 8
-    color: current ? Qt.alpha(Kirigami.Theme.highlightColor, 0.2)
-                   : Qt.alpha(Kirigami.Theme.textColor, reveal ? 0.08 : 0)
+    implicitHeight: 30
+    radius: 2
+    color: current ? Qt.alpha(Kirigami.Theme.highlightColor, 0.18)
+                   : Qt.alpha(Kirigami.Theme.textColor, reveal ? 0.12 : 0)
     border.width: activeFocus ? 1 : 0
     border.color: Kirigami.Theme.highlightColor
 
@@ -35,73 +36,65 @@ Rectangle {
     Accessible.name: [name, note, tooltip].filter(t => t).join(", ")
     Accessible.onPressAction: clicked()
 
-    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
-    TapHandler { onTapped: row.clicked() }
-    PC.ToolTip.text: tooltip
-    PC.ToolTip.visible: hover.hovered && !actionBox.childHovered && tooltip !== ""
-    PC.ToolTip.delay: Kirigami.Units.toolTipDelay
+    HoverHandler { id: hover }
+    // A MouseArea, not a TapHandler: the buttons above it must keep their clicks to themselves.
+    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: row.clicked() }
 
-    Rectangle {
-        visible: row.current
-        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-        width: 3
-        height: 16
-        radius: 2
-        color: Kirigami.Theme.highlightColor
-    }
+    PC.ToolTip.text: tooltip
+    PC.ToolTip.visible: hovered && tooltip !== ""
+    PC.ToolTip.delay: 1000
 
     RowLayout {
-        anchors { fill: parent; leftMargin: 10; rightMargin: 6 }
+        anchors { fill: parent; leftMargin: 8; rightMargin: 4 }
         spacing: 8
 
         Kirigami.Icon {
             source: row.icon
             fallback: "application-x-executable"
             opacity: row.faded ? 0.5 : 1
-            Layout.preferredWidth: 20
-            Layout.preferredHeight: 20
+            Layout.preferredWidth: 18
+            Layout.preferredHeight: 18
         }
-        Mono {
+        T {
             text: row.name
             font.bold: true
             opacity: row.faded ? 0.6 : 1
             Layout.fillWidth: true
             Layout.maximumWidth: implicitWidth + 1
         }
-        Mono {
+        T {
             text: row.note
-            dim: true
+            color: Kirigami.Theme.neutralTextColor
             Layout.fillWidth: true
         }
         Item {
-            Layout.preferredWidth: 144
+            Layout.preferredWidth: 156
             Layout.fillHeight: true
             RowLayout {
                 visible: !row.reveal && row.app !== undefined
-                anchors.fill: parent
+                anchors { fill: parent; rightMargin: 4 }
                 spacing: 0
                 Repeater {
                     model: 3
-                    Mono {
+                    T {
                         required property int index
                         text: !row.app ? "" : index === 0 ? row.source.formatPercent(row.app.cpu)
                             : row.source.formatShort(index === 1 ? row.app.memory : row.app.vram)
                         dim: text === "0%" || text === "–"
                         horizontalAlignment: Text.AlignRight
-                        Layout.preferredWidth: 48
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
                     }
                 }
             }
             FocusScope {
                 id: actionBox
-                readonly property bool childHovered: actionHover.hovered
-                HoverHandler { id: actionHover }
                 visible: row.reveal
                 anchors.fill: parent
                 RowLayout {
                     id: actionRow
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    spacing: 2
+                    spacing: 0
                 }
             }
         }

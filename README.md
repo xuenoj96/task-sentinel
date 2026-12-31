@@ -17,15 +17,26 @@
 Works on **Linux** with **KDE Plasma 6**.
 
 ```text
- cpu  ▮▯▯▯▯▯▯▯▯▯   4%     ram  ▮▮▮▮▮▮▯▯▯▯  54%
- gpu  ▮▯▯▯▯▯▯▯▯▯   2%     vram ▮▮▯▯▯▯▯▯▯▯  16%
+ task sentinel                      up 3 h 12 min
 
- windows 3                     cpu   mem  vram
-   Firefox                    1.2%  1.9G  190M
-   Konsole                      0%   77M   97M
-   Dolphin                      0%  112M   64M
- background 1
-   Steam                      0.3%  640M  120M
+ ┌─ system ──────────────────────── load 0.66 ─┐
+ │ cpu  ▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯    4%             │
+ │ gpu  ▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯    2%             │
+ │ ram  ▮▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯▯▯▯▯   54%     8.2 GB  │
+ │ vram ▮▮▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯   16%     2.6 GB  │
+ └─────────────────────────────────────────────┘
+ ┌─ network ─────────────────────────── wlan0 ─┐
+ │ ↓ down      2.4 MB/s    ↑ up       180 kB/s │
+ └─────────────────────────────────────────────┘
+ ┌─ windows ─────────────────────────────── 3 ─┐
+ │                           cpu    mem   vram │
+ │ Firefox                  1.2%   1.9G   190M │
+ │ Konsole                    0%    77M    97M │
+ │ Dolphin                    0%   112M    64M │
+ └─────────────────────────────────────────────┘
+ ┌─ background ──────────────────────────── 1 ─┐
+ │ Steam                    0.3%   640M   120M │
+ └─────────────────────────────────────────────┘
 ```
 
 ---
@@ -44,11 +55,12 @@ Works on **Linux** with **KDE Plasma 6**.
 - Switch to, minimize, restore or close any open window
 - Show apps running in the background, and bring one back or quit it
 - Offer **Force quit** when an app refuses to close
-- Show live CPU, GPU, RAM and VRAM, in percent or GB
+- Show live CPU, GPU, RAM and VRAM
+- Show live download and upload speed, with a small graph for each
 - Show CPU, memory and VRAM **for each app**
 - Open a details page with small graphs, uptime, swap, threads and systemd units
 - Break an app into its parts, like `renderer ×13` and `gpu-process`
-- Match your Plasma colours and fixed-width font
+- Match your Plasma colours, in JetBrains Mono if you have it or your own fixed-width font if not
 
 > **Please quit with care.** *Force quit* stops an app at once, and anything you haven't saved is lost.
 
@@ -95,10 +107,9 @@ kpackagetool6 -t Plasma/Applet -r org.tasksentinel.widget
 
 ### More options
 
-- **Details:** the ⓘ button opens the nerdy page for that app.
-- **Quit a background app:** hover over it, click **Quit**, then **Really quit?**. If it's still there after a few seconds, you get **Force quit**.
-- **Percent or GB:** click `ram` or `vram` at the top.
-- **Minimize all:** the small arrow next to `windows`.
+- **Details:** click **info** for the nerdy page about that app.
+- **Quit a background app:** hover over it, click **quit**, then **really quit?**. If it's still there after a few seconds, you get **force quit**.
+- **Minimize all:** at the top of the `windows` box.
 - **Window title:** keep the mouse on a row for a moment.
 
 ### What the numbers mean
@@ -109,6 +120,7 @@ kpackagetool6 -t Plasma/Applet -r org.tasksentinel.widget
 | **mem** | The app's own memory, in RAM plus swapped to disk. The details page splits the two |
 | **vram** | Graphics memory the app is holding |
 | **gpu** | How busy the graphics card is |
+| **↓ down, ↑ up** | Traffic through your real network cards. VPN traffic isn't counted twice |
 
 GPU and VRAM numbers come from the Linux kernel. They're tested on **AMD** cards only, and the totals are hidden if your card doesn't report them the same way.
 
@@ -143,7 +155,6 @@ package/metadata.json                 name, version and widget ID
 package/contents/ui/                  the panel, rows, details page and graphs
 package/contents/ui/AppsSource.qml    windows, samples and history behind the views
 package/contents/code/background.py   finds apps, measures them, opens and quits them
-package/contents/config/main.xml      the saved percent or GB choice
 icons/                                the owl
 tests/                                automated Python tests
 ```

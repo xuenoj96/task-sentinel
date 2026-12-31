@@ -1,5 +1,4 @@
 import QtQuick
-import org.kde.kirigami as Kirigami
 
 AppRow {
     id: row
@@ -22,21 +21,24 @@ AppRow {
     current: !minimized && source.lastActive !== "" && source.windowKey(model.WinIdList) === source.lastActive
     onClicked: { source.activate(index); dismiss(); }
 
-    IconButton {
-        icon.name: "documentinfo-symbolic"
-        text: "Details"
+    Key {
+        implicitHeight: 24
+        text: "info"
+        Accessible.name: "Details"
         visible: row.app !== undefined
         onClicked: row.details(row.key)
     }
-    IconButton {
-        icon.name: row.minimized ? "window-restore-symbolic" : "window-minimize-symbolic"
-        text: row.minimized ? "Restore" : "Minimize"
+    Key {
+        implicitHeight: 24
+        text: row.minimized ? "show" : "min"
+        Accessible.name: row.minimized ? "Restore" : "Minimize"
         enabled: row.model.IsMinimizable === true
         onClicked: row.source.toggleMinimized(row.index)
     }
-    IconButton {
-        icon.name: "window-close-symbolic"
-        text: "Close window"
+    Key {
+        implicitHeight: 24
+        text: "close"
+        Accessible.name: "Close window"
         enabled: row.model.IsClosable === true
         onClicked: row.source.close(row.index)
     }

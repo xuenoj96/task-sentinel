@@ -28,7 +28,7 @@ PlasmoidItem {
         Kirigami.Icon {
             id: icon
             anchors.centerIn: parent
-            width: Math.min(parent.width, parent.height, Kirigami.Units.iconSizes.medium)
+            width: Math.min(parent.width, parent.height, Kirigami.Units.iconSizes.smallMedium)
             height: width
             source: Plasmoid.icon
             active: compact.containsMouse
@@ -54,8 +54,6 @@ PlasmoidItem {
 
     fullRepresentation: AppsView {
         source: appsSource
-        showPercent: Plasmoid.configuration.showPercent
-        onUnitToggled: Plasmoid.configuration.showPercent = !Plasmoid.configuration.showPercent
         onDismiss: root.expanded = false
     }
 }

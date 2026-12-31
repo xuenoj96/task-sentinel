@@ -18,6 +18,8 @@ Item {
     property var keyOfPid: ({})
     property var backgroundKeys: []   // apps running with no window open
     property var system: null
+    property var downRate: null       // bytes per second, null until known
+    property var upRate: null
     property var history: ({})        // key -> { cpu: [], mem: [] }; "" is the whole system
     property var stopping: ({})       // key -> { since, force, stuck }
     property string error: ""
@@ -38,8 +40,9 @@ Item {
     function formatShort(kb) {
         return kb >= 1048576 ? (kb / 1048576).toFixed(1) + "G" : kb >= 1024 ? Math.round(kb / 1024) + "M" : "–";
     }
-    function formatUsage(kb, totalKb, percent) {
-        return percent && totalKb > 0 ? formatPercent(100 * kb / totalKb) : formatShort(kb);
+    function formatRate(bytes) {
+        return bytes === null ? "–" : bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB/s" : bytes >= 1e6 ? (bytes / 1e6).toFixed(1) + " MB/s"
+            : bytes >= 1000 ? Math.round(bytes / 1000) + " kB/s" : Math.round(bytes) + " B/s";
     }
     function formatPercent(value) {
         return value === null || value === undefined ? "–" : value < 0.05 ? "0%"
@@ -159,7 +162,23 @@ Item {
         const s = sample.system, p = before ? before.system : null;
         s.cpu = p && s.total > p.total ? 100 * (s.busy - p.busy) / (s.total - p.total) : null;
         const h = past[""] || {};
-        nextHistory[""] = { cpu: s.cpu === null ? h.cpu || [] : push(h.cpu, s.cpu), mem: push(h.mem, s.ram), vram: push(h.vram, s.gpu ? s.gpu.vram : 0), gpu: push(h.gpu, s.gpu ? s.gpu.busy || 0 : 0) };
+        nextHistory[""] = { cpu: s.cpu === null ? h.cpu || [] : push(h.cpu, s.cpu), mem: push(h.mem, s.ram), down: h.down || [], up: h.up || [] };
+
+        // Per interface, so one that appears or resets does not cause a false spike.
+        let down = null, up = null;
+        if (s.net && p && p.net && seconds > 0) {
+            down = up = 0;
+            for (const name in s.net.counters) {
+                const now = s.net.counters[name], then = p.net.counters[name];
+                if (!then) continue;
+                down += Math.max(0, now[0] - then[0]) / seconds;
+                up += Math.max(0, now[1] - then[1]) / seconds;
+            }
+            nextHistory[""].down = push(h.down, down);
+            nextHistory[""].up = push(h.up, up);
+        }
+        downRate = down;
+        upRate = up;
 
         previous = { time: sample.time, byKey: nextApps, system: s };
         history = nextHistory;

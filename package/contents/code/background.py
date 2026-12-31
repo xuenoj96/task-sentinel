@@ -13,6 +13,7 @@ import glob, json, os, re, shlex, signal, subprocess, sys, time
 
 PROC = "/proc"
 DRM = "/sys/class/drm"
+NET = "/sys/class/net"
 MIN_KB = 5 * 1024  # smaller than this is a leftover helper, not a running app
 HOME = os.path.expanduser("~")
 DATA_DIRS = [os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share",
@@ -274,6 +275,41 @@ def gpu():
     return best
 
 
+def network():
+    """Byte counters of the real network cards, and facts about the one in use, or None.
+
+    Virtual interfaces (VPNs, bridges, containers) are skipped: their traffic also passes
+    through a real card and would be counted twice.
+    """
+    try:
+        real = {n for n in os.listdir(NET) if os.path.exists(f"{NET}/{n}/device")}
+        counters = {}
+        for line in read("net/dev").splitlines()[2:]:
+            name, _, rest = line.partition(":")
+            if name.strip() in real:
+                counters[name.strip()] = [int(rest.split()[0]), int(rest.split()[8])]
+        if not counters:
+            return None
+        routes = [l.split() for l in read("net/route").splitlines()[1:]]
+        routes = sorted((int(r[6]), r[0]) for r in routes if r[1] == "00000000" and r[0] in counters)
+    except (OSError, ValueError, IndexError):
+        return None
+    name = routes[0][1] if routes else max(counters, key=lambda n: sum(counters[n]))
+    level = speed = None
+    try:
+        for line in read("net/wireless").splitlines()[2:]:
+            if line.split(":")[0].strip() == name:
+                level = int(float(line.split()[3]))
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        with open(f"{NET}/{name}/speed") as f:
+            speed = max(0, int(f.read())) or None
+    except (OSError, ValueError):
+        pass  # Wi-Fi and unplugged cards have no link speed
+    return {"name": name, "signal": level, "speed": speed, "counters": counters}
+
+
 def describe(app, procs, uptime, hertz):
     """What the panel shows. Arguments are left out: they can contain secrets."""
     mine = {pid: procs[pid] for pid in app["pids"]}
@@ -295,7 +331,7 @@ def system():
     return {"busy": sum(cpu) - cpu[3] - cpu[4], "total": sum(cpu), "cores": os.cpu_count() or 1,
             "ram": mem["MemTotal"] - mem["MemAvailable"], "ramTotal": mem["MemTotal"],
             "swap": mem["SwapTotal"] - mem["SwapFree"], "swapTotal": mem["SwapTotal"],
-            "gpu": gpu(), "load": read("loadavg").split()[0], "uptime": float(read("uptime").split()[0])}
+            "gpu": gpu(), "net": network(), "load": read("loadavg").split()[0], "uptime": float(read("uptime").split()[0])}
 
 
 # --- actions ----------------------------------------------------------------

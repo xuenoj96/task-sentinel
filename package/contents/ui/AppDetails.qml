@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import org.kde.plasma.components as PC
-import org.kde.kirigami as Kirigami
 
 // The technical view of one app.
 Flickable {
@@ -14,11 +13,6 @@ Flickable {
 
     readonly property var app: source.apps[key]
     readonly property var past: source.history[key] || { cpu: [], mem: [], vram: [] }
-    readonly property var graphs: !app ? [] : [
-        ["cpu", source.formatPercent(app.cpu), past.cpu, 5],
-        ["mem", source.formatShort(app.memory), past.mem, 1],
-        ["vram", source.formatShort(app.vram), past.vram, 1024]
-    ]
     readonly property var facts: !app ? [] : [
         ["uptime", source.formatDuration(app.uptime)],
         ["memory", source.formatShort(app.ram) + " ram" + (app.swap >= 1024 ? " + " + source.formatShort(app.swap) + " swap" : "")],
@@ -41,72 +35,58 @@ Flickable {
     ColumnLayout {
         id: column
         width: page.width - (page.contentHeight > page.height + 1 ? bar.width : 0)
-        spacing: 8
+        spacing: 10
 
         RowLayout {
-            spacing: 8
-            IconButton {
-                icon.name: "go-previous-symbolic"
-                text: "Back"
-                onClicked: page.back()
-                Component.onCompleted: forceActiveFocus()
-            }
-            Kirigami.Icon {
-                source: page.app ? page.app.icon : ""
-                fallback: "application-x-executable"
-                Layout.preferredWidth: 22
-                Layout.preferredHeight: 22
-            }
-            Mono {
-                text: page.app ? page.app.name : ""
-                font.bold: true
-                Layout.fillWidth: true
-            }
-            PC.ToolButton {
-                text: "Open"
-                implicitHeight: 26
-                onClicked: { page.source.openApp(page.key); page.dismiss(); }
-            }
-            QuitButton { implicitHeight: 26; source: page.source; key: page.key }
+            Layout.fillWidth: true
+            spacing: 0
+            Key { text: "‹ back"; onClicked: page.back(); Component.onCompleted: forceActiveFocus() }
+            Item { Layout.fillWidth: true }
+            Key { text: "open"; onClicked: { page.source.openApp(page.key); page.dismiss(); } }
+            QuitKey { source: page.source; appKey: page.key }
         }
 
-        RowLayout {
-            spacing: 8
-            uniformCellSizes: true
-            Repeater {
-                model: 3
-                Surface {
-                    id: box
-                    required property int index
-                    readonly property var graph: page.graphs[index] || ["", "", [], 1]
+        Box {
+            Layout.fillWidth: true
+            title: page.app ? page.app.name.toLowerCase() : ""
+            RowLayout {
+                width: parent.width
+                spacing: 16
+                uniformCellSizes: true
+                Trace {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 58
-                    clip: true
-                    HistoryGraph {
-                        x: 0
-                        y: 20
-                        width: box.width - 12
-                        height: 26
-                        values: box.graph[2]
-                        minimumScale: box.graph[3]
-                    }
-                    Mono { x: 2; text: box.graph[0]; dim: true }
-                    Mono { width: box.width - 14; text: box.graph[1]; font.bold: true; horizontalAlignment: Text.AlignRight }
+                    label: "cpu"
+                    value: page.app ? page.source.formatPercent(page.app.cpu) : ""
+                    values: page.past.cpu
+                    minimumScale: 5
+                }
+                Trace {
+                    Layout.fillWidth: true
+                    label: "mem"
+                    value: page.app ? page.source.formatShort(page.app.memory) : ""
+                    values: page.past.mem
+                }
+                Trace {
+                    Layout.fillWidth: true
+                    label: "vram"
+                    value: page.app ? page.source.formatShort(page.app.vram) : ""
+                    values: page.past.vram
+                    minimumScale: 1024
                 }
             }
         }
 
-        Surface {
-            padding: 10
+        Box {
             Layout.fillWidth: true
+            title: "process"
             GridLayout {
                 width: parent.width
                 columns: 2
                 columnSpacing: 12
-                rowSpacing: 2
+                rowSpacing: 4
                 Repeater {
                     model: page.facts.length * 2
-                    Mono {
+                    T {
                         required property int index
                         text: { const f = page.facts[Math.floor(index / 2)]; return f ? f[index % 2] : ""; }
                         dim: index % 2 === 0
@@ -119,45 +99,39 @@ Flickable {
             }
         }
 
-        Surface {
-            padding: 10
+        Box {
             Layout.fillWidth: true
+            title: "parts"
             ColumnLayout {
                 width: parent.width
-                spacing: 3
+                spacing: 6
                 Repeater {
                     model: page.app ? Math.min(8, page.app.groups.length) : 0
                     RowLayout {
-                        id: groupRow
+                        id: part
                         required property int index
                         readonly property var group: (page.app ? page.app.groups[index] : null) || { role: "", count: 0, kb: 0, cpu: 0 }
                         spacing: 8
-                        Mono {
-                            text: groupRow.group.role + (groupRow.group.count > 1 ? " ×" + groupRow.group.count : "")
-                            Layout.preferredWidth: 150
+                        T {
+                            text: part.group.role + (part.group.count > 1 ? " ×" + part.group.count : "")
+                            Layout.preferredWidth: 140
                         }
-                        Rectangle {
+                        Bar {
                             Layout.fillWidth: true
-                            implicitHeight: 4
-                            radius: 2
-                            color: Qt.alpha(Kirigami.Theme.textColor, 0.12)
-                            Rectangle {
-                                height: parent.height
-                                radius: 2
-                                width: page.app ? parent.width * Math.min(1, groupRow.group.kb / Math.max(1, page.app.memory)) : 0
-                                color: Kirigami.Theme.highlightColor
-                            }
+                            height: 8
+                            cells: 16
+                            fraction: page.app ? part.group.kb / Math.max(1, page.app.memory) : 0
                         }
-                        Mono {
-                            text: page.source.formatShort(groupRow.group.kb)
-                            horizontalAlignment: Text.AlignRight
-                            Layout.preferredWidth: 44
-                        }
-                        Mono {
-                            text: page.source.formatPercent(groupRow.group.cpu)
-                            dim: true
+                        T {
+                            text: page.source.formatShort(part.group.kb)
                             horizontalAlignment: Text.AlignRight
                             Layout.preferredWidth: 40
+                        }
+                        T {
+                            text: page.source.formatPercent(part.group.cpu)
+                            dim: true
+                            horizontalAlignment: Text.AlignRight
+                            Layout.preferredWidth: 38
                         }
                     }
                 }

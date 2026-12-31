@@ -86,6 +86,21 @@ class Fake(unittest.TestCase):
         card(0, "suspended", "9999999999"); self.assertIsNone(bg.gpu())
         card(1, "active", "4194304"); self.assertEqual(bg.gpu(), {"vram": 1024, "vramTotal": 4096, "busy": None})
 
+    def test_network(self):
+        old = bg.NET; bg.NET = self.t.name + "/net"; self.addCleanup(setattr, bg, "NET", old)
+        self.assertIsNone(bg.network())
+        os.makedirs(bg.NET + "/tun0"); self.w("eth0/device/x", "", bg.NET); self.w("wlan0/device/x", "", bg.NET)
+        self.w("eth0/speed", "1000", bg.NET); self.w("wlan0/speed", "-1", bg.NET)
+        row = lambda n, rx, tx: f"  {n}: {rx} 1 0 0 0 0 0 0 {tx} 1 0 0 0 0 0 0\n"
+        self.w("net/dev", "h\nh\n" + row("lo", 9, 9) + row("eth0", 10, 20) + row("wlan0", 500, 600) + row("tun0", 7, 7))
+        self.w("net/route", "h\ntun0 00000000 0 3 0 0 50\neth0 00000000 0 3 0 0 100\nwlan0 00000000 0 3 0 0 600\n")
+        self.w("net/wireless", "h\nh\n wlan0: 0000   58.  -52.  -256  0 0 0 0 0 0\n")
+        counters = {"eth0": [10, 20], "wlan0": [500, 600]}
+        self.assertEqual(bg.network(), {"name": "eth0", "signal": None, "speed": 1000, "counters": counters})
+        self.w("net/route", "h\nwlan0 00000000 0 3 0 0 600\n")
+        self.assertEqual(bg.network(), {"name": "wlan0", "signal": -52, "speed": None, "counters": counters})
+        self.w("net/dev", "a\nb\nwlan0: x"); self.assertIsNone(bg.network())
+
     def test_roles(self):
         self.assertEqual(bg.role("c", ["/c", "--type=gpu-process", ""]), "gpu-process")
         self.assertEqual(bg.role("c", ["/c --type=renderer --x=1", ""]), "renderer")
