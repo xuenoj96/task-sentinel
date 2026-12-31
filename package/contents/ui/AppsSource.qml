@@ -18,8 +18,11 @@ Item {
     property var keyOfPid: ({})
     property var backgroundKeys: []   // apps running with no window open
     property var system: null
-    property var downRate: null       // bytes per second, null until known
-    property var upRate: null
+    property var network: ({ down: [], up: [] })  // bytes per second, two readings a second
+    property var networkBefore: null
+    readonly property int networkSlots: 60
+    readonly property var downRate: recentRate(network.down)
+    readonly property var upRate: recentRate(network.up)
     property var history: ({})        // key -> { cpu: [], mem: [] }; "" is the whole system
     property var stopping: ({})       // key -> { since, force, stuck }
     property string error: ""
@@ -134,6 +137,37 @@ Item {
     }
     function report(message) { error = message; errorTimer.restart(); }
 
+    // Averages the last second, so the number is readable while the graph stays quick.
+    function recentRate(list) {
+        const last = list.slice(-2);
+        return last.length ? last.reduce((a, b) => a + b, 0) / last.length : null;
+    }
+    // Takes /proc/uptime followed by /proc/net/dev.
+    function takeNetwork(text) {
+        const lines = text.split("\n"), now = { time: parseFloat(lines[0]), cards: {} };
+        for (const line of lines.slice(1)) {
+            const m = line.match(/^\s*(\S+):\s*(.*)$/);
+            if (!m) continue;
+            const f = m[2].split(/\s+/).map(Number);
+            if (f.length >= 9 && !isNaN(f[0]) && !isNaN(f[8])) now.cards[m[1]] = [f[0], f[8]];
+        }
+        if (isNaN(now.time)) return;
+        const before = networkBefore, seconds = before ? now.time - before.time : 0;
+        if (before && seconds < 0.1) return;
+        networkBefore = now;
+        if (!before || seconds > 5 || !system || !system.net) return;
+        let down = 0, up = 0;
+        // Only real cards, each on its own, so one that appears or resets causes no false spike.
+        for (const name in system.net.counters) {
+            const a = before.cards[name], b = now.cards[name];
+            if (!a || !b) continue;
+            down += Math.max(0, b[0] - a[0]) / seconds;
+            up += Math.max(0, b[1] - a[1]) / seconds;
+        }
+        const add = (list, value) => list.concat([value]).slice(-networkSlots);
+        network = { down: add(network.down, down), up: add(network.up, up) };
+    }
+
     function push(list, value) { return (list || []).concat([value]).slice(-historyLength); }
     function takeSample(sample) {
         const before = previous && sample.time - previous.time < 15 ? previous : null;
@@ -165,23 +199,7 @@ Item {
         const s = sample.system, p = before ? before.system : null;
         s.cpu = p && s.total > p.total ? 100 * (s.busy - p.busy) / (s.total - p.total) : null;
         const h = past[""] || {};
-        nextHistory[""] = { cpu: s.cpu === null ? h.cpu || [] : push(h.cpu, s.cpu), mem: push(h.mem, s.ram), down: h.down || [], up: h.up || [] };
-
-        // Per interface, so one that appears or resets does not cause a false spike.
-        let down = null, up = null;
-        if (s.net && p && p.net && seconds > 0) {
-            down = up = 0;
-            for (const name in s.net.counters) {
-                const now = s.net.counters[name], then = p.net.counters[name];
-                if (!then) continue;
-                down += Math.max(0, now[0] - then[0]) / seconds;
-                up += Math.max(0, now[1] - then[1]) / seconds;
-            }
-            nextHistory[""].down = push(h.down, down);
-            nextHistory[""].up = push(h.up, up);
-        }
-        downRate = down;
-        upRate = up;
+        nextHistory[""] = { cpu: s.cpu === null ? h.cpu || [] : push(h.cpu, s.cpu), mem: push(h.mem, s.ram) };
 
         previous = { time: sample.time, byKey: nextApps, system: s };
         history = nextHistory;
@@ -227,6 +245,23 @@ Item {
                 }
             }
         }
+    }
+    // The network has its own reader: far cheaper than the full sample, so it can run often.
+    onLiveChanged: if (live) { network = { down: [], up: [] }; networkBefore = null; }
+    P5Support.DataSource {
+        id: networkShell
+        engine: "executable"
+        onNewData: (command, result) => {
+            disconnectSource(command);
+            src.takeNetwork(result.stdout || "");
+        }
+    }
+    Timer {
+        interval: 500
+        repeat: true
+        running: src.live
+        triggeredOnStart: true
+        onTriggered: networkShell.connectSource("/usr/bin/cat /proc/uptime /proc/net/dev")
     }
     Timer {
         interval: 2000

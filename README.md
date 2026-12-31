@@ -26,7 +26,8 @@ Works on **Linux** with **KDE Plasma 6**.
  │ vram ▮▮▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯   16%     2.6 GB  │
  └─────────────────────────────────────────────┘
  ┌─ network ─────────────────────────── wlan0 ─┐
- │ ↓ down      2.4 MB/s    ↑ up       180 kB/s │
+ │ ↓ 2.4 MB/s   ↑ 180 kB/s      peak 3.1 MB/s  │
+ │ ▁▂▂▃▅▇█▇▆▅▅▆▇▇▆▅▃▂▂▁▁▂▃▅▆▇▇▆▅▄▃▂▂▁▁▁▂▃▄▅▅▄▃ │
  └─────────────────────────────────────────────┘
  ┌─ windows ─────────────────────────────── 3 ─┐
  │                           cpu    mem   vram │
@@ -56,7 +57,7 @@ Works on **Linux** with **KDE Plasma 6**.
 - Show apps running in the background, and bring one back or quit it
 - Offer **Force quit** when an app refuses to close
 - Show live CPU, GPU, RAM and VRAM, with CPU and GPU temperatures
-- Show live download and upload speed, with a small graph for each
+- Show live download and upload speed, on one graph of the last 30 seconds
 - Show CPU, memory and VRAM **for each app**
 - Open a details page with small graphs, uptime, swap, threads and systemd units
 - Break an app into its parts, like `renderer ×13` and `gpu-process`
@@ -121,7 +122,7 @@ kpackagetool6 -t Plasma/Applet -r org.tasksentinel.widget
 | **vram** | Graphics memory the app is holding |
 | **gpu** | How busy the graphics card is |
 | **°C** | CPU and GPU temperature. It turns red at 90°C, and is left out if there is no sensor |
-| **↓ down, ↑ up** | Traffic through your real network cards. VPN traffic isn't counted twice |
+| **↓ down, ↑ up** | Traffic through your real network cards. VPN traffic isn't counted twice. On the graph, download goes up and upload goes down. Small traffic is drawn larger than its true share so you can see it |
 
 GPU and VRAM numbers come from the Linux kernel. They're tested on **AMD** cards only, and the totals are hidden if your card doesn't report them the same way.
 

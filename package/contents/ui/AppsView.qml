@@ -15,7 +15,6 @@ FocusScope {
     readonly property var system: source.system
     readonly property var gpu: system ? system.gpu : null
     readonly property var net: system ? system.net : null
-    readonly property var past: source.history[""] || { down: [], up: [] }
 
     // Fits the content, within reason. The size is fixed because Plasma would otherwise
     // restore whatever popup size it saved earlier, too small or too big.
@@ -135,23 +134,30 @@ FocusScope {
                 title: "network"
                 note: !view.net ? "" : view.net.name + (view.net.signal !== null ? "  " + view.net.signal + " dBm"
                     : view.net.speed ? "  " + view.net.speed + " Mb/s" : "")
-                RowLayout {
+                ColumnLayout {
                     width: parent.width
-                    spacing: 16
-                    uniformCellSizes: true
-                    Trace {
+                    spacing: 6
+                    RowLayout {
                         Layout.fillWidth: true
-                        label: "↓ down"
-                        value: view.source.formatRate(view.source.downRate)
-                        values: view.past.down
-                        minimumScale: 10000
+                        spacing: 8
+                        T { text: "↓"; dim: true }
+                        T { text: view.source.formatRate(view.source.downRate); font.bold: true; Layout.preferredWidth: 90 }
+                        T { text: "↑"; dim: true }
+                        T { text: view.source.formatRate(view.source.upRate); font.bold: true; Layout.preferredWidth: 90 }
+                        T {
+                            text: view.source.network.down.length ? "peak " + view.source.formatRate(netGraph.peak) : ""
+                            dim: true
+                            horizontalAlignment: Text.AlignRight
+                            Layout.fillWidth: true
+                        }
                     }
-                    Trace {
+                    NetGraph {
+                        id: netGraph
+                        down: view.source.network.down
+                        up: view.source.network.up
+                        slots: view.source.networkSlots
                         Layout.fillWidth: true
-                        label: "↑ up"
-                        value: view.source.formatRate(view.source.upRate)
-                        values: view.past.up
-                        minimumScale: 10000
+                        Layout.preferredHeight: 64
                     }
                 }
             }
