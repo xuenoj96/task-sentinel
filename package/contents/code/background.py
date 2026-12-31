@@ -14,6 +14,7 @@ import glob, json, os, re, shlex, signal, subprocess, sys, time
 PROC = "/proc"
 DRM = "/sys/class/drm"
 NET = "/sys/class/net"
+HWMON = "/sys/class/hwmon"
 MIN_KB = 5 * 1024  # smaller than this is a leftover helper, not a running app
 HOME = os.path.expanduser("~")
 DATA_DIRS = [os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share",
@@ -252,6 +253,39 @@ def app_vram(pids):
     return sum(clients.values())
 
 
+def temperature(hwmon, labels=()):
+    """Degrees Celsius from a sensor folder: the first label that matches, else its first sensor."""
+    found = {}
+    for path in sorted(glob.glob(hwmon + "/temp*_input")):
+        try:
+            with open(path) as f:
+                value = round(int(f.read()) / 1000)
+        except (OSError, ValueError):
+            continue
+        try:
+            with open(path[:-5] + "label") as f:
+                label = f.read().strip()
+        except OSError:
+            label = ""
+        if 0 < value < 150:  # broken sensors report nonsense
+            found.setdefault(label, value)
+    return next((found[l] for l in labels if l in found), next(iter(found.values()), None))
+
+
+def cpu_temperature():
+    for hwmon in sorted(glob.glob(HWMON + "/hwmon*")):
+        try:
+            with open(hwmon + "/name") as f:
+                name = f.read().strip()
+        except OSError:
+            continue
+        if name in ("k10temp", "zenpower", "coretemp", "cpu_thermal"):
+            value = temperature(hwmon, ("Tdie", "Tctl", "Package id 0"))
+            if value is not None:
+                return value
+    return None
+
+
 def gpu():
     """The graphics card with the most VRAM, or None. Sleeping cards are left asleep."""
     best = None
@@ -263,7 +297,9 @@ def gpu():
             if get("power/runtime_status") == "suspended":
                 continue
             card = {"vram": int(get("mem_info_vram_used")) // 1024,
-                    "vramTotal": int(get("mem_info_vram_total")) // 1024, "busy": None}
+                    "vramTotal": int(get("mem_info_vram_total")) // 1024, "busy": None,
+                    "temp": next((t for h in sorted(glob.glob(dev + "/hwmon/hwmon*"))
+                                  if (t := temperature(h, ("edge",))) is not None), None)}
         except (OSError, ValueError):
             continue
         try:
@@ -331,7 +367,7 @@ def system():
     return {"busy": sum(cpu) - cpu[3] - cpu[4], "total": sum(cpu), "cores": os.cpu_count() or 1,
             "ram": mem["MemTotal"] - mem["MemAvailable"], "ramTotal": mem["MemTotal"],
             "swap": mem["SwapTotal"] - mem["SwapFree"], "swapTotal": mem["SwapTotal"],
-            "gpu": gpu(), "net": network(), "load": read("loadavg").split()[0], "uptime": float(read("uptime").split()[0])}
+            "temp": cpu_temperature(), "gpu": gpu(), "net": network(), "load": read("loadavg").split()[0], "uptime": float(read("uptime").split()[0])}
 
 
 # --- actions ----------------------------------------------------------------

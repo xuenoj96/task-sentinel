@@ -20,8 +20,8 @@ Works on **Linux** with **KDE Plasma 6**.
  task sentinel                      up 3 h 12 min
 
  ┌─ system ──────────────────────── load 0.66 ─┐
- │ cpu  ▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯    4%             │
- │ gpu  ▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯    2%             │
+ │ cpu  ▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯    4%       48°C  │
+ │ gpu  ▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯    2%       46°C  │
  │ ram  ▮▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯▯▯▯▯   54%     8.2 GB  │
  │ vram ▮▮▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯   16%     2.6 GB  │
  └─────────────────────────────────────────────┘
@@ -55,7 +55,7 @@ Works on **Linux** with **KDE Plasma 6**.
 - Switch to, minimize, restore or close any open window
 - Show apps running in the background, and bring one back or quit it
 - Offer **Force quit** when an app refuses to close
-- Show live CPU, GPU, RAM and VRAM
+- Show live CPU, GPU, RAM and VRAM, with CPU and GPU temperatures
 - Show live download and upload speed, with a small graph for each
 - Show CPU, memory and VRAM **for each app**
 - Open a details page with small graphs, uptime, swap, threads and systemd units
@@ -120,6 +120,7 @@ kpackagetool6 -t Plasma/Applet -r org.tasksentinel.widget
 | **mem** | The app's own memory, in RAM plus swapped to disk. The details page splits the two |
 | **vram** | Graphics memory the app is holding |
 | **gpu** | How busy the graphics card is |
+| **°C** | CPU and GPU temperature. It turns red at 90°C, and is left out if there is no sensor |
 | **↓ down, ↑ up** | Traffic through your real network cards. VPN traffic isn't counted twice |
 
 GPU and VRAM numbers come from the Linux kernel. They're tested on **AMD** cards only, and the totals are hidden if your card doesn't report them the same way.

@@ -102,12 +102,16 @@ FocusScope {
                         Layout.fillWidth: true
                         label: "cpu"
                         percent: view.system ? view.system.cpu || 0 : 0
+                        extra: view.system ? view.source.formatTemperature(view.system.temp) : ""
+                        hot: view.system !== null && view.system.temp >= 90
                     }
                     Stat {
                         Layout.fillWidth: true
                         visible: view.gpu !== null && view.gpu.busy !== null
                         label: "gpu"
                         percent: view.gpu ? view.gpu.busy || 0 : 0
+                        extra: view.gpu ? view.source.formatTemperature(view.gpu.temp) : ""
+                        hot: view.gpu !== null && view.gpu.temp >= 90
                     }
                     Stat {
                         Layout.fillWidth: true

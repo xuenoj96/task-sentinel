@@ -84,7 +84,20 @@ class Fake(unittest.TestCase):
             for k, v in {"power/runtime_status": state, "mem_info_vram_used": "1048576", "mem_info_vram_total": total}.items():
                 self.w(f"card{n}/device/{k}", v, bg.DRM)
         card(0, "suspended", "9999999999"); self.assertIsNone(bg.gpu())
-        card(1, "active", "4194304"); self.assertEqual(bg.gpu(), {"vram": 1024, "vramTotal": 4096, "busy": None})
+        card(1, "active", "4194304"); self.assertEqual(bg.gpu(), {"vram": 1024, "vramTotal": 4096, "busy": None, "temp": None})
+        self.w("card1/device/hwmon/hwmon3/temp1_input", "51400", bg.DRM); self.assertEqual(bg.gpu()["temp"], 51)
+
+    def test_cpu_temperature(self):
+        old = bg.HWMON; bg.HWMON = self.t.name + "/hw"; self.addCleanup(setattr, bg, "HWMON", old)
+        self.assertIsNone(bg.cpu_temperature())
+        self.w("hwmon0/name", "nvme\n", bg.HWMON); self.w("hwmon0/temp1_input", "40000", bg.HWMON)
+        self.assertIsNone(bg.cpu_temperature())
+        self.w("hwmon1/name", "coretemp\n", bg.HWMON)
+        self.w("hwmon1/temp1_input", "junk", bg.HWMON); self.w("hwmon1/temp2_input", "-5000", bg.HWMON)
+        self.assertIsNone(bg.cpu_temperature())
+        self.w("hwmon1/temp3_input", "50000", bg.HWMON)
+        self.w("hwmon1/temp4_input", "61600", bg.HWMON); self.w("hwmon1/temp4_label", "Package id 0\n", bg.HWMON)
+        self.assertEqual(bg.cpu_temperature(), 62)
 
     def test_network(self):
         old = bg.NET; bg.NET = self.t.name + "/net"; self.addCleanup(setattr, bg, "NET", old)

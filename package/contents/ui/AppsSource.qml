@@ -40,6 +40,9 @@ Item {
     function formatShort(kb) {
         return kb >= 1048576 ? (kb / 1048576).toFixed(1) + "G" : kb >= 1024 ? Math.round(kb / 1024) + "M" : "–";
     }
+    function formatTemperature(celsius) {
+        return celsius === null || celsius === undefined ? "" : celsius + "°C";
+    }
     function formatRate(bytes) {
         return bytes === null ? "–" : bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB/s" : bytes >= 1e6 ? (bytes / 1e6).toFixed(1) + " MB/s"
             : bytes >= 1000 ? Math.round(bytes / 1000) + " kB/s" : Math.round(bytes) + " B/s";
