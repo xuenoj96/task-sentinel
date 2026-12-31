@@ -104,7 +104,7 @@ kpackagetool6 -t Plasma/Applet -r org.tasksentinel.widget
 
 ## How to use it
 
-1. Click the **grid icon** in your taskbar. The number on it is how many windows are open.
+1. Click the **grid icon** in your taskbar. Hover over it to see how many windows are open.
 2. Click an app to switch to it.
 3. Hover over an app to see its buttons.
 

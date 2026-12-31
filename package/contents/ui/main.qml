@@ -1,7 +1,5 @@
 import QtQuick
-import QtQuick.Layouts
 import org.kde.plasma.plasmoid
-import org.kde.plasma.components as PC
 import org.kde.kirigami as Kirigami
 
 PlasmoidItem {
@@ -32,23 +30,6 @@ PlasmoidItem {
             height: width
             source: Plasmoid.icon
             active: compact.containsMouse
-        }
-        Rectangle {
-            visible: appsSource.count > 0
-            anchors.horizontalCenter: icon.right
-            anchors.verticalCenter: icon.top
-            height: badge.implicitHeight
-            width: Math.max(height, badge.implicitWidth + 6)
-            radius: height / 2
-            color: Kirigami.Theme.highlightColor
-            PC.Label {
-                id: badge
-                anchors.centerIn: parent
-                text: appsSource.count
-                color: Kirigami.Theme.highlightedTextColor
-                font.pixelSize: 11
-                font.bold: true
-            }
         }
     }
 
