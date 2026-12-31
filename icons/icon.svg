@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128">
+  <title>Task Sentinel</title>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#13294b"/>
+  <path d="M35 46L33 21Q46 24 53 33H75Q82 24 95 21L93 46Z" fill="#4fc3b5" stroke="#4fc3b5" stroke-width="4" stroke-linejoin="round"/>
+  <rect x="30" y="30" width="68" height="76" rx="33" fill="#4fc3b5"/>
+  <path d="M31 66q-9 15 3 29q7-11 5-26z" fill="#36a294"/>
+  <path d="M97 66q9 15-3 29q-7-11-5-26z" fill="#36a294"/>
+  <circle cx="49.5" cy="53" r="15" fill="#ffffff"/>
+  <circle cx="78.5" cy="53" r="15" fill="#ffffff"/>
+  <circle cx="51.5" cy="54" r="7.4" fill="#13294b"/>
+  <circle cx="76.5" cy="54" r="7.4" fill="#13294b"/>
+  <circle cx="54" cy="51.2" r="2.4" fill="#ffffff"/>
+  <circle cx="79" cy="51.2" r="2.4" fill="#ffffff"/>
+  <path d="M59 63h10l-5 8z" fill="#ffb74d" stroke="#ffb74d" stroke-width="2.5" stroke-linejoin="round"/>
+  <ellipse cx="40.5" cy="71" rx="5" ry="3" fill="#a9e8de"/>
+  <ellipse cx="87.5" cy="71" rx="5" ry="3" fill="#a9e8de"/>
+  <g fill="#13294b">
+    <rect x="48" y="88" width="6" height="9" rx="2"/>
+    <rect x="57" y="83" width="6" height="14" rx="2"/>
+    <rect x="66" y="78" width="6" height="19" rx="2"/>
+    <rect x="75" y="86" width="6" height="11" rx="2"/>
+  </g>
+  <g stroke="#ffb74d" stroke-width="5" stroke-linecap="round">
+    <path d="M50 107v3M57 107v3M71 107v3M78 107v3"/>
+  </g>
+</svg>
