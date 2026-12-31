@@ -1,0 +1,217 @@
+import QtQuick
+import org.kde.taskmanager as TaskManager
+import org.kde.plasma.plasma5support as P5Support
+
+// Everything the panel shows: open windows, running apps, usage history and system load.
+Item {
+    id: src
+
+    // Set while the panel is open; nothing is sampled when it is closed.
+    property bool live: false
+
+    property alias tasks: tasksModel
+    property int count: 0
+    // Opening the popup takes focus, so remember the window that had it.
+    property string lastActive: ""
+
+    property var apps: ({})           // key -> latest sample, with cpu in percent of the machine
+    property var keyOfPid: ({})
+    property var backgroundKeys: []   // apps running with no window open
+    property var system: null
+    property var history: ({})        // key -> { cpu: [], mem: [] }; "" is the whole system
+    property var stopping: ({})       // key -> { since, force, stuck }
+    property string error: ""
+
+    readonly property string listingFailed: "Can't read app details, retrying. "
+
+    property var previous: null
+    readonly property int historyLength: 45
+    readonly property var roles: TaskManager.AbstractTasksModel
+    readonly property string script: decodeURIComponent(
+        String(Qt.resolvedUrl("../code/background.py")).replace(/^file:\/\//, ""))
+
+    // --- formatting ---
+    function formatMemory(kb) {
+        return kb >= 1048576 ? (kb / 1048576).toFixed(1) + " GB" : Math.round(kb / 1024) + " MB";
+    }
+    // Terminal style: 215M, 1.9G
+    function formatShort(kb) {
+        return kb >= 1048576 ? (kb / 1048576).toFixed(1) + "G" : kb >= 1024 ? Math.round(kb / 1024) + "M" : "–";
+    }
+    function formatUsage(kb, totalKb, percent) {
+        return percent && totalKb > 0 ? formatPercent(100 * kb / totalKb) : formatShort(kb);
+    }
+    function formatPercent(value) {
+        return value === null || value === undefined ? "–" : value < 0.05 ? "0%"
+            : value > 0 && value < 9.95 ? value.toFixed(1) + "%" : Math.round(value) + "%";
+    }
+    function formatDuration(seconds) {
+        const d = Math.floor(seconds / 86400), h = Math.floor(seconds / 3600) % 24, m = Math.floor(seconds / 60) % 60;
+        return d ? d + " d " + h + " h" : h ? h + " h " + m + " min" : m ? m + " min" : "under a minute";
+    }
+
+    // --- windows ---
+    function valueAt(row, role) { return tasksModel.data(tasksModel.index(row, 0), role); }
+    function windowKey(ids) { return ids && ids.length ? String(ids[0]) : ""; }
+    function keyForWindow(pid, appId) {
+        const id = String(appId || "").replace(/\.desktop$/, "");
+        return keyOfPid[pid] || (apps[id] ? id : "");
+    }
+    function rowsOf(key) {
+        const rows = [];
+        for (let i = 0; i < tasksModel.count; ++i) {
+            if (valueAt(i, roles.IsWindow) && keyForWindow(valueAt(i, roles.AppPid), valueAt(i, roles.AppId)) === key) {
+                rows.push(i);
+            }
+        }
+        return rows;
+    }
+    function refreshWindows() {
+        let n = 0;
+        const windowed = new Set();
+        for (let i = 0; i < tasksModel.count; ++i) {
+            if (!valueAt(i, roles.IsWindow)) continue;
+            ++n;
+            windowed.add(keyForWindow(valueAt(i, roles.AppPid), valueAt(i, roles.AppId)));
+        }
+        count = n;
+        const next = Object.keys(apps).filter(k => !windowed.has(k));
+        // Replace the list only when it changes, so rows are not rebuilt under the pointer.
+        if (next.join("\n") !== backgroundKeys.join("\n")) backgroundKeys = next;
+    }
+    function noteActive() {
+        const idx = tasksModel.activeTask;
+        if (idx && idx.valid) lastActive = windowKey(tasksModel.data(idx, roles.WinIdList));
+    }
+    function activate(row) { tasksModel.requestActivate(tasksModel.index(row, 0)); }
+    function toggleMinimized(row) { tasksModel.requestToggleMinimized(tasksModel.index(row, 0)); }
+    function close(row) { tasksModel.requestClose(tasksModel.index(row, 0)); }
+    function minimizeAll() {
+        for (let i = 0; i < tasksModel.count; ++i) {
+            if (valueAt(i, roles.IsWindow) && valueAt(i, roles.IsMinimizable) && !valueAt(i, roles.IsMinimized)) {
+                toggleMinimized(i);
+            }
+        }
+    }
+
+    // --- apps ---
+    function quote(text) { return "'" + String(text).replace(/'/g, "'\\''") + "'"; }
+    function run(action, key) {
+        // "timeout" guarantees an answer even if something in the system hangs.
+        shell.connectSource("/usr/bin/timeout " + (action === "open" ? 20 : 6) + " /usr/bin/python3 -I "
+                            + quote(script) + " " + action + (key ? " " + quote(key) : ""));
+    }
+    function openApp(key) {
+        const rows = rowsOf(key);
+        if (rows.length) activate(rows[0]);
+        else run("open", key);
+    }
+    function stopApp(key, force) {
+        setStopping(key, { since: Date.now(), force: force, stuck: false });
+        run(force ? "force" : "quit", key);
+    }
+    function setStopping(key, state) {
+        const next = Object.assign({}, stopping);
+        if (state) next[key] = state; else delete next[key];
+        stopping = next;
+    }
+    function checkStopping() {
+        for (const key in stopping) {
+            const s = stopping[key];
+            if (!apps[key]) {
+                setStopping(key, null);
+            } else if (!s.stuck && Date.now() - s.since > 6000) {
+                if (s.force) report("Could not force " + apps[key].name + " to quit");
+                setStopping(key, { since: s.since, force: s.force, stuck: true });
+            }
+        }
+    }
+    function report(message) { error = message; errorTimer.restart(); }
+
+    function push(list, value) { return (list || []).concat([value]).slice(-historyLength); }
+    function takeSample(sample) {
+        const before = previous && sample.time - previous.time < 15 ? previous : null;
+        const old = before ? before.byKey : {}, past = before ? history : {};
+        const seconds = before ? sample.time - before.time : 0;
+        const nextApps = {}, nextPids = {}, nextHistory = {};
+        for (const app of sample.apps) {
+            const groups = {}, was = old[app.key];
+            const share = ticks => 100 * ticks / (sample.hertz * sample.system.cores * seconds);
+            let ticks = 0;
+            for (const pid in app.procs) {
+                const [role, kb, t, start] = app.procs[pid];
+                const w = was ? was.procs[pid] : null;
+                // Same id and same start time, or it is a different process.
+                const used = w && w[3] === start ? Math.max(0, t - w[2]) : 0;
+                ticks += used;
+                const g = groups[role] || (groups[role] = { role: role, count: 0, kb: 0, cpu: 0 });
+                g.count++; g.kb += kb;
+                if (seconds > 0) g.cpu += share(used);
+                nextPids[pid] = app.key;
+            }
+            app.cpu = was && seconds > 0 ? share(ticks) : null;
+            app.memory = app.ram + app.swap;
+            app.groups = Object.values(groups).sort((a, b) => b.kb - a.kb);
+            const h = past[app.key] || {};
+            nextHistory[app.key] = { cpu: app.cpu === null ? h.cpu || [] : push(h.cpu, app.cpu), mem: push(h.mem, app.memory), vram: push(h.vram, app.vram) };
+            nextApps[app.key] = app;
+        }
+        const s = sample.system, p = before ? before.system : null;
+        s.cpu = p && s.total > p.total ? 100 * (s.busy - p.busy) / (s.total - p.total) : null;
+        const h = past[""] || {};
+        nextHistory[""] = { cpu: s.cpu === null ? h.cpu || [] : push(h.cpu, s.cpu), mem: push(h.mem, s.ram), vram: push(h.vram, s.gpu ? s.gpu.vram : 0), gpu: push(h.gpu, s.gpu ? s.gpu.busy || 0 : 0) };
+
+        previous = { time: sample.time, byKey: nextApps, system: s };
+        history = nextHistory;
+        keyOfPid = nextPids;
+        apps = nextApps;
+        system = s;
+        refreshWindows();
+        checkStopping();
+    }
+
+    TaskManager.TasksModel {
+        id: tasksModel
+        groupMode: TaskManager.TasksModel.GroupDisabled
+        sortMode: TaskManager.TasksModel.SortAlpha
+        onCountChanged: src.refreshWindows()
+        onDataChanged: src.refreshWindows()
+        onActiveTaskChanged: src.noteActive()
+        Component.onCompleted: { src.refreshWindows(); src.noteActive(); }
+    }
+
+    P5Support.DataSource {
+        id: shell
+        engine: "executable"
+        onNewData: (command, result) => {
+            disconnectSource(command);
+            const listing = command.endsWith(" list");
+            let answer;
+            try {
+                answer = JSON.parse(result.stdout);
+            } catch (e) {
+                answer = { ok: false, error: result["exit code"] === 124 ? "The system took too long to answer"
+                                                                          : "No usable answer from the helper script" };
+            }
+            if (!answer.ok) {
+                src.report((listing ? src.listingFailed : "") + answer.error);
+            } else if (listing) {
+                try {
+                    src.takeSample(answer);
+                    if (src.error.startsWith(src.listingFailed)) src.error = "";
+                } catch (e) {
+                    console.warn("Task Sentinel:", e);
+                    src.report(src.listingFailed + "The details were incomplete");
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 2000
+        repeat: true
+        running: src.live
+        triggeredOnStart: true
+        onTriggered: src.run("list")
+    }
+    Timer { id: errorTimer; interval: 8000; onTriggered: src.error = "" }
+}
