@@ -25,9 +25,11 @@ Works on **Linux** with **KDE Plasma 6**.
  │ ram  ▮▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯▯▯▯▯   54%     8.2 GB  │
  │ vram ▮▮▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯▯   16%     2.6 GB  │
  └─────────────────────────────────────────────┘
- ┌─ network ─────────────────────────── wlan0 ─┐
- │ ↓ 2.4 MB/s   ↑ 180 kB/s      peak 3.1 MB/s  │
- │ ▁▂▂▃▅▇█▇▆▅▅▆▇▇▆▅▃▂▂▁▁▂▃▅▆▇▇▆▅▄▃▂▂▁▁▁▂▃▄▅▅▄▃ │
+ ┌─ network ────────── wlan0  5 GHz  -50 dBm ─┐
+ │ down ▮▮▮▮▮▮▮▮▮▮▮▮▮▮▯▯▮▯▯▯▯▯▯▯      2.4 MB/s │
+ │ up   ▮▮▮▮▮▮▮▮▮▮▯▯▯▯▯▯▯▯▯▯▯▯▯▯      320 kB/s │
+ │      1k  10k 100k 1M  10M 100M              │
+ │ top  Firefox                       2.6 MB/s │
  └─────────────────────────────────────────────┘
  ┌─ windows ─────────────────────────────── 3 ─┐
  │                           cpu    mem   vram │
@@ -57,7 +59,7 @@ Works on **Linux** with **KDE Plasma 6**.
 - Show apps running in the background, and bring one back or quit it
 - Offer **Force quit** when an app refuses to close
 - Show live CPU, GPU, RAM and VRAM, with CPU and GPU temperatures
-- Show live download and upload speed, on one graph of the last 30 seconds
+- Show live download and upload speed, and **which app is using it**
 - Show CPU, memory and VRAM **for each app**
 - Open a details page with small graphs, uptime, swap, threads and systemd units
 - Break an app into its parts, like `renderer ×13` and `gpu-process`
@@ -122,7 +124,8 @@ kpackagetool6 -t Plasma/Applet -r org.tasksentinel.widget
 | **vram** | Graphics memory the app is holding |
 | **gpu** | How busy the graphics card is |
 | **°C** | CPU and GPU temperature. It turns red at 90°C, and is left out if there is no sensor |
-| **↓ down, ↑ up** | Traffic through your real network cards. VPN traffic isn't counted twice. On the graph, download goes up and upload goes down. Small traffic is drawn larger than its true share so you can see it |
+| **↓ down, ↑ up** | Traffic through your real network cards. VPN traffic isn't counted twice. Every four cells on the meter are ten times faster, so small and big traffic both show. The faint cell is the peak of the last 30 seconds |
+| **top** | The app moving the most data. Linux only counts this per app for TCP, so some video and calls (UDP) show as *other traffic* |
 
 GPU and VRAM numbers come from the Linux kernel. They're tested on **AMD** cards only, and the totals are hidden if your card doesn't report them the same way.
 
@@ -145,6 +148,8 @@ The tests use a fake `/proc`, plus processes they start themselves. They never t
 | Can't find it in Add Widgets | Run the install command again, then `systemctl --user restart plasma-plasmashell.service` |
 | Still looks the same after an update | Restart the taskbar with the same command |
 | No `gpu` or `vram` at the top | Your graphics card doesn't report them in a way Task Sentinel can read yet |
+| No app name next to `top` | Install `ss`, usually in the `iproute` or `iproute2` package |
+| No Wi-Fi signal | Install `iw` |
 | An app is missing from `background` | It uses less than 5 MB, or it isn't in your app menu |
 | "Can't read app details, retrying" | It usually fixes itself. If not, check that `python3 --version` says 3.9 or newer |
 

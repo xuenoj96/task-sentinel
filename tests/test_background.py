@@ -75,7 +75,7 @@ class Fake(unittest.TestCase):
             for fd, (client, used) in fds.items():
                 os.symlink("/dev/dri/renderD128", f"{bg.PROC}/{pid}/fd/{fd}")
                 self.w(f"{pid}/fdinfo/{fd}", f"drm-pdev:\tx\ndrm-client-id:\t{client}\ndrm-memory-vram:\t{used}\n")
-        self.assertEqual(bg.app_vram([70, 71, 999]), 5120)
+        self.assertEqual(bg.app_files([70, 71, 999])[0], 5120)
 
     def test_gpu_missing_sleeping_or_present(self):
         old = bg.DRM; bg.DRM = self.t.name + "/drm"; self.addCleanup(setattr, bg, "DRM", old)
@@ -109,10 +109,33 @@ class Fake(unittest.TestCase):
         self.w("net/route", "h\ntun0 00000000 0 3 0 0 50\neth0 00000000 0 3 0 0 100\nwlan0 00000000 0 3 0 0 600\n")
         self.w("net/wireless", "h\nh\n wlan0: 0000   58.  -52.  -256  0 0 0 0 0 0\n")
         counters = {"eth0": [10, 20], "wlan0": [500, 600]}
-        self.assertEqual(bg.network(), {"name": "eth0", "signal": None, "speed": 1000, "counters": counters})
+        self.assertEqual(bg.network(), {"name": "eth0", "signal": None, "band": None, "speed": 1000, "counters": counters})
         self.w("net/route", "h\nwlan0 00000000 0 3 0 0 600\n")
-        self.assertEqual(bg.network(), {"name": "wlan0", "signal": -52, "speed": None, "counters": counters})
+        self.assertEqual(bg.network(), {"name": "wlan0", "signal": -52, "band": None, "speed": None, "counters": counters})
         self.w("net/dev", "a\nb\nwlan0: x"); self.assertIsNone(bg.network())
+
+    def test_wifi_link(self):
+        text = "Connected to 00:00:00:00:00:00 (on wlan0)\n\tfreq: 5240.0\n\tsignal: -55 dBm\n"
+        self.assertEqual(bg.parse_link(text), (-55, "5 GHz"))
+        self.assertEqual(bg.parse_link("Not connected.\n"), (None, None))
+
+    def test_connections(self):
+        row = lambda peer, more: f"0 0 10.0.0.2:40000 {peer} timer:(x) uid:1000 {more}\n"
+        text = (row("1.2.3.4:443", "ino:11 sk:1 bytes_sent:5 bytes_acked:6 bytes_received:70")
+                + row("127.0.0.1:80", "ino:12 sk:1 bytes_sent:9 bytes_received:9")
+                + row("[::1]:80", "ino:13 sk:1 bytes_sent:9") + row("[2001:db8::1]:443", "ino:14 sk:1") + "junk\n")
+        self.assertEqual(bg.parse_sockets(text), {"11": [70, 5], "14": [0, 0]})
+        self.entry("good", "/usr/bin/good"); self.proc(70, unit="app-good-6.scope"); os.makedirs(bg.PROC + "/70/fd")
+        for fd, to in ((3, "socket:[11]"), (4, "socket:[99]"), (5, "/dev/null")): os.symlink(to, f"{bg.PROC}/70/fd/{fd}")
+        apps, procs = bg.running_apps()
+        self.assertEqual(bg.describe(apps["good"], procs, 100, 100, bg.parse_sockets(text))["net"], {"11": [70, 5]})
+        self.assertIsNone(bg.describe(apps["good"], procs, 100, 100)["net"])
+        self.assertIsNone(bg.tool("no-such-tool-here"))
+
+    def test_launcher_file_parsing(self):
+        self.w("a.desktop", "# x\n[Desktop Entry]\nName = A b \r\nName[de]=Z\nExec=/a --x=1\n[Desktop Action n]\nName=No\n", self.t.name)
+        self.assertEqual(bg.read_entry(self.t.name + "/a.desktop"), {"Name": "A b", "Exec": "/a --x=1"})
+        self.assertEqual(bg.program('"/opt/My App/run" %U'), "/opt/My App/run")
 
     def test_roles(self):
         self.assertEqual(bg.role("c", ["/c", "--type=gpu-process", ""]), "gpu-process")

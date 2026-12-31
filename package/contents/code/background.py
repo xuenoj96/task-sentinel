@@ -15,6 +15,7 @@ PROC = "/proc"
 DRM = "/sys/class/drm"
 NET = "/sys/class/net"
 HWMON = "/sys/class/hwmon"
+ENTRY_KEYS = ("Name", "Icon", "Exec", "NoDisplay", "Hidden")
 MIN_KB = 5 * 1024  # smaller than this is a leftover helper, not a running app
 HOME = os.path.expanduser("~")
 DATA_DIRS = [os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share",
@@ -25,6 +26,8 @@ DATA_DIRS = [os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share",
 # --- launcher entries -------------------------------------------------------
 
 def shlex_split(text):
+    if not re.search(r"['\"\\#]", text):
+        return text.split()  # shlex is slow, and most launchers need none of it
     try:
         return shlex.split(text)
     except ValueError:
@@ -42,10 +45,20 @@ def read_entry(path):
             text = f.read().decode(errors="replace")
     except OSError:
         return None
-    m = re.search(r"^\[Desktop Entry\][^\n]*\n(.*?)(?=^\[|\Z)", text, re.M | re.S)
-    if not m:
+    _, found, body = ("\n" + text).partition("\n[Desktop Entry]")
+    if not found:
         return None
-    return dict(re.findall(r"^(Name|Icon|Exec|NoDisplay|Hidden)[ \t]*=[ \t]*(.*?)[ \t\r]*$", m.group(1), re.M))
+    body = body.split("\n[", 1)[0] + "\n"
+    out = {}
+    for key in ENTRY_KEYS:  # jumping to each key skips the many lines of translations
+        at = body.find("\n" + key)
+        while at >= 0:
+            name, eq, value = body[at + 1:body.index("\n", at + 1)].partition("=")
+            if eq and name.rstrip(" \t") == key:
+                out[key] = value.strip(" \t\r")
+                break
+            at = body.find("\n" + key, at + 1)
+    return out
 
 
 def desktop_entries():
@@ -223,8 +236,11 @@ def running_apps(procs=None):
     return apps, procs
 
 
-def vram_clients(pid):
-    """(device, client) -> VRAM in kB, from the DRM usage stats the kernel keeps per open file."""
+def vram_clients(pid, sockets=None):
+    """(device, client) -> VRAM in kB, from the DRM usage stats the kernel keeps per open file.
+
+    Looking through open files is slow, so ids of open sockets are added to "sockets" on the way.
+    """
     out = {}
     try:
         fds = os.listdir(os.path.join(PROC, str(pid), "fd"))
@@ -232,7 +248,10 @@ def vram_clients(pid):
         return out
     for fd in fds:
         try:
-            if not os.readlink(os.path.join(PROC, str(pid), "fd", fd)).startswith("/dev/dri/"):
+            target = os.readlink(os.path.join(PROC, str(pid), "fd", fd))
+            if sockets is not None and target.startswith("socket:["):
+                sockets.add(target[8:-1])
+            if not target.startswith("/dev/dri/"):
                 continue
             info = dict(re.findall(r"^(drm-[\w-]+):\s*(.+)$", read(pid, "fdinfo", fd), re.M))
         except OSError:
@@ -246,11 +265,12 @@ def vram_clients(pid):
     return out
 
 
-def app_vram(pids):
-    clients = {}  # processes can share a client, so count each one once
+def app_files(pids):
+    """(VRAM in kB, ids of open sockets) of an app."""
+    clients, sockets = {}, set()  # processes can share these, so count each one once
     for pid in pids:
-        clients.update(vram_clients(pid))
-    return sum(clients.values())
+        clients.update(vram_clients(pid, sockets))
+    return sum(clients.values()), sockets
 
 
 def temperature(hwmon, labels=()):
@@ -311,6 +331,45 @@ def gpu():
     return best
 
 
+def tool(*cmd):
+    """Output of a small system tool, or None if it is missing, fails or hangs."""
+    try:
+        done = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=2, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"})
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout.decode(errors="replace") if done.returncode == 0 else None
+
+
+def parse_sockets(text):
+    """socket id -> [bytes received, bytes sent] from "ss -tineHO". Addresses are not kept."""
+    out = {}
+    for line in text.splitlines():
+        f = line.split()
+        if len(f) < 4 or re.match(r"(127\.|\[::1\]|\[::ffff:127\.)", f[3]):
+            continue  # traffic inside this machine never reaches a network card
+        ino = re.search(r"\sino:(\d+)", line)
+        if not ino:
+            continue
+        count = lambda k: int(m.group(1)) if (m := re.search(rf"\s{k}:(\d+)", line)) else 0
+        out[ino.group(1)] = [count("bytes_received"), count("bytes_sent")]
+    return out
+
+
+def connections():
+    """Traffic of each open TCP connection, or None. The kernel keeps no such counters for UDP."""
+    text = tool("ss", "-tineHO", "state", "established")
+    return None if text is None else parse_sockets(text)
+
+
+def parse_link(text):
+    """(dBm, GHz band) from "iw dev X link"."""
+    level, freq = re.search(r"signal:\s*(-?\d+)", text), re.search(r"freq:\s*(\d+)", text)
+    mhz = int(freq.group(1)) if freq else 0
+    band = "6 GHz" if mhz >= 5925 else "5 GHz" if mhz >= 5000 else "2.4 GHz" if mhz else None
+    return int(level.group(1)) if level else None, band
+
+
 def network():
     """Byte counters of the real network cards, and facts about the one in use, or None.
 
@@ -331,10 +390,12 @@ def network():
     except (OSError, ValueError, IndexError):
         return None
     name = routes[0][1] if routes else max(counters, key=lambda n: sum(counters[n]))
-    level = speed = None
-    try:
+    level = speed = band = None
+    if os.path.exists(f"{NET}/{name}/phy80211"):
+        level, band = parse_link(tool("iw", "dev", name, "link") or "")
+    try:  # older kernels only; newer ones dropped this file
         for line in read("net/wireless").splitlines()[2:]:
-            if line.split(":")[0].strip() == name:
+            if level is None and line.split(":")[0].strip() == name:
                 level = int(float(line.split()[3]))
     except (OSError, ValueError, IndexError):
         pass
@@ -343,17 +404,19 @@ def network():
             speed = max(0, int(f.read())) or None
     except (OSError, ValueError):
         pass  # Wi-Fi and unplugged cards have no link speed
-    return {"name": name, "signal": level, "speed": speed, "counters": counters}
+    return {"name": name, "signal": level, "band": band, "speed": speed, "counters": counters}
 
 
-def describe(app, procs, uptime, hertz):
+def describe(app, procs, uptime, hertz, conns=None):
     """What the panel shows. Arguments are left out: they can contain secrets."""
     mine = {pid: procs[pid] for pid in app["pids"]}
     main_pid = max(app["roots"], key=lambda pid: mine[pid]["ram"] + mine[pid]["swap"])
     total = lambda k: sum(p[k] for p in mine.values())
+    vram, sockets = app_files(app["pids"])
     return {**{k: app[k] for k in ("key", "name", "icon", "pids")},
             "ram": total("ram"), "swap": total("swap"), "threads": total("threads"),
-            "vram": app_vram(app["pids"]),
+            "vram": vram,
+            "net": None if conns is None else {k: conns[k] for k in sockets if k in conns},
             "mainPid": main_pid, "program": mine[main_pid]["exe"] or mine[main_pid]["argv0"].split(" -")[0],
             "units": sorted({p["unit"] for p in mine.values()}),
             "uptime": max(0, int(uptime - min(p["start"] for p in mine.values()) / hertz)),
@@ -367,7 +430,8 @@ def system():
     return {"busy": sum(cpu) - cpu[3] - cpu[4], "total": sum(cpu), "cores": os.cpu_count() or 1,
             "ram": mem["MemTotal"] - mem["MemAvailable"], "ramTotal": mem["MemTotal"],
             "swap": mem["SwapTotal"] - mem["SwapFree"], "swapTotal": mem["SwapTotal"],
-            "temp": cpu_temperature(), "gpu": gpu(), "net": network(), "load": read("loadavg").split()[0], "uptime": float(read("uptime").split()[0])}
+            "temp": cpu_temperature(), "gpu": gpu(), "net": network(),
+            "load": read("loadavg").split()[0], "uptime": float(read("uptime").split()[0])}
 
 
 # --- actions ----------------------------------------------------------------
@@ -428,7 +492,8 @@ def main(argv):
     apps, procs = running_apps()
     if action == "list":
         info, hertz = system(), os.sysconf("SC_CLK_TCK")
-        shown = [describe(a, procs, info["uptime"], hertz) for a in apps.values()]
+        conns = connections()
+        shown = [describe(a, procs, info["uptime"], hertz, conns) for a in apps.values()]
         shown = sorted((a for a in shown if a["ram"] + a["swap"] >= MIN_KB),
                        key=lambda a: (a["name"].lower(), a["key"]))
         return {"ok": True, "time": time.monotonic(), "hertz": hertz, "system": info, "apps": shown}

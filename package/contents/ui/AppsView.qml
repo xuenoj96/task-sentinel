@@ -132,32 +132,43 @@ FocusScope {
                 Layout.fillWidth: true
                 visible: view.net !== null
                 title: "network"
-                note: !view.net ? "" : view.net.name + (view.net.signal !== null ? "  " + view.net.signal + " dBm"
-                    : view.net.speed ? "  " + view.net.speed + " Mb/s" : "")
+                note: !view.net ? "" : view.net.name + (view.net.band ? "  " + view.net.band : "")
+                    + (view.net.signal !== null ? "  " + view.net.signal + " dBm" : view.net.speed ? "  " + view.net.speed + " Mb/s" : "")
                 ColumnLayout {
                     width: parent.width
                     spacing: 6
+                    NetMeter {
+                        Layout.fillWidth: true
+                        label: "down"
+                        rates: view.source.network.down
+                        value: view.source.formatRate(view.source.downRate)
+                    }
+                    NetMeter {
+                        Layout.fillWidth: true
+                        label: "up"
+                        rates: view.source.network.up
+                        value: view.source.formatRate(view.source.upRate)
+                        scale: true
+                    }
                     RowLayout {
+                        id: who
+                        readonly property var talker: view.source.talker
                         Layout.fillWidth: true
                         spacing: 8
-                        T { text: "↓"; dim: true }
-                        T { text: view.source.formatRate(view.source.downRate); font.bold: true; Layout.preferredWidth: 90 }
-                        T { text: "↑"; dim: true }
-                        T { text: view.source.formatRate(view.source.upRate); font.bold: true; Layout.preferredWidth: 90 }
+                        T { text: "top"; dim: true; Layout.preferredWidth: 30 }
                         T {
-                            text: view.source.network.down.length ? "peak " + view.source.formatRate(netGraph.peak) : ""
-                            dim: true
-                            horizontalAlignment: Text.AlignRight
+                            text: !who.talker ? "–" : who.talker.kind === "app" ? who.talker.name
+                                : who.talker.kind === "other" ? "other traffic" : "all quiet"
+                            font.bold: who.talker !== null && who.talker.kind === "app"
+                            dim: !font.bold
                             Layout.fillWidth: true
                         }
-                    }
-                    NetGraph {
-                        id: netGraph
-                        down: view.source.network.down
-                        up: view.source.network.up
-                        slots: view.source.networkSlots
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 64
+                        T {
+                            visible: who.talker !== null && who.talker.kind !== "quiet"
+                            text: who.talker ? view.source.formatRate(who.talker.rate) : ""
+                            horizontalAlignment: Text.AlignRight
+                            Layout.preferredWidth: 102
+                        }
                     }
                 }
             }

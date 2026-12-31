@@ -27,6 +27,11 @@ Item {
     property var stopping: ({})       // key -> { since, force, stuck }
     property string error: ""
 
+    // Who uses the network most: { kind: "quiet" | "app" | "other", name, rate }, null if unknown.
+    property var talker: null
+    // Processor use needs two samples, so the second one comes quickly after opening.
+    property bool warm: false
+
     readonly property string listingFailed: "Can't read app details, retrying. "
 
     property var previous: null
@@ -127,7 +132,8 @@ Item {
     function checkStopping() {
         for (const key in stopping) {
             const s = stopping[key];
-            if (!apps[key]) {
+            // Forget old requests: the app may have been kept on purpose, or started again.
+            if (!apps[key] || Date.now() - s.since > 30000) {
                 setStopping(key, null);
             } else if (!s.stuck && Date.now() - s.since > 6000) {
                 if (s.force) report("Could not force " + apps[key].name + " to quit");
@@ -191,6 +197,13 @@ Item {
             }
             app.cpu = was && seconds > 0 ? share(ticks) : null;
             app.memory = app.ram + app.swap;
+            app.traffic = was && was.net && app.net && seconds > 0 ? 0 : null;
+            if (app.traffic !== null) {
+                for (const id in app.net) {
+                    const now = app.net[id], then = was.net[id] || [0, 0];
+                    app.traffic += (Math.max(0, now[0] - then[0]) + Math.max(0, now[1] - then[1])) / seconds;
+                }
+            }
             app.groups = Object.values(groups).sort((a, b) => b.kb - a.kb);
             const h = past[app.key] || {};
             nextHistory[app.key] = { cpu: app.cpu === null ? h.cpu || [] : push(h.cpu, app.cpu), mem: push(h.mem, app.memory), vram: push(h.vram, app.vram) };
@@ -201,6 +214,8 @@ Item {
         const h = past[""] || {};
         nextHistory[""] = { cpu: s.cpu === null ? h.cpu || [] : push(h.cpu, s.cpu), mem: push(h.mem, s.ram) };
 
+        talker = findTalker(nextApps, s.net, p ? p.net : null, seconds);
+        warm = before !== null;
         previous = { time: sample.time, byKey: nextApps, system: s };
         history = nextHistory;
         keyOfPid = nextPids;
@@ -210,12 +225,37 @@ Item {
         checkStopping();
     }
 
+    // Apps are known by their TCP traffic. The rest of what the card moved is UDP, such as
+    // some video and calls, or belongs to the system; say so rather than blame the wrong app.
+    function findTalker(list, now, then, seconds) {
+        if (!now || !then || seconds <= 0) return null;
+        let total = 0, known = 0, top = null;
+        for (const name in now.counters) {
+            const a = then.counters[name], b = now.counters[name];
+            if (a) total += (Math.max(0, b[0] - a[0]) + Math.max(0, b[1] - a[1])) / seconds;
+        }
+        if (total < 10000) return { kind: "quiet", name: "", rate: total };
+        let measured = false;
+        for (const key in list) {
+            const app = list[key];
+            if (app.traffic === null) continue;
+            measured = true;
+            known += app.traffic;
+            if (!top || app.traffic > top.traffic) top = app;
+        }
+        if (!measured) return null;
+        const rest = Math.max(0, total - known);
+        return top.traffic >= rest ? { kind: "app", name: top.name, rate: top.traffic }
+                                   : { kind: "other", name: "", rate: rest };
+    }
+
     TaskManager.TasksModel {
         id: tasksModel
         groupMode: TaskManager.TasksModel.GroupDisabled
         sortMode: TaskManager.TasksModel.SortAlpha
-        onCountChanged: src.refreshWindows()
-        onDataChanged: src.refreshWindows()
+        // Many changes arrive at once; count them once.
+        onCountChanged: Qt.callLater(src.refreshWindows)
+        onDataChanged: Qt.callLater(src.refreshWindows)
         onActiveTaskChanged: src.noteActive()
         Component.onCompleted: { src.refreshWindows(); src.noteActive(); }
     }
@@ -247,7 +287,7 @@ Item {
         }
     }
     // The network has its own reader: far cheaper than the full sample, so it can run often.
-    onLiveChanged: if (live) { network = { down: [], up: [] }; networkBefore = null; }
+    onLiveChanged: if (live) { network = { down: [], up: [] }; networkBefore = null; talker = null; warm = false; }
     P5Support.DataSource {
         id: networkShell
         engine: "executable"
@@ -264,7 +304,7 @@ Item {
         onTriggered: networkShell.connectSource("/usr/bin/cat /proc/uptime /proc/net/dev")
     }
     Timer {
-        interval: 2000
+        interval: src.warm ? 2000 : 700
         repeat: true
         running: src.live
         triggeredOnStart: true
